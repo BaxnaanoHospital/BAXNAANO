@@ -1658,9 +1658,8 @@ function patientTemplate(idx, data={}){
     </div>
     <div class="row2">
       <div class="fw"><label>Jinsiga</label><select class="p-gender"><option value="Lab" ${data.gender==='Lab'?'selected':''}>Lab (Male)</option><option value="Dumar" ${data.gender==='Dumar'?'selected':''}>Dumar (Female)</option></select></div>
-      <div class="fw loc-cell" data-loc="${isOutsideLoc(data) ? 'out' : 'mog'}"><label class="loc-lbl">${isOutsideLoc(data) ? LOC_TXT.outLbl : LOC_TXT.mogLbl}</label><select class="p-degmada">${locOptions(isOutsideLoc(data), data.degmada)}</select>
-        ${isOutsideLoc(data) ? `<div class="loc-note">${LOC_TXT.note()}</div>` : ''}
-        <button type="button" class="loc-toggle" onclick="toggleLoc(this)">${isOutsideLoc(data) ? LOC_TXT.backBtn : LOC_TXT.outBtn}</button></div>
+      <div class="fw loc-cell" data-loc="${isOutsideLoc(data) ? 'out' : 'mog'}"><label>Degmada</label><select class="p-degmada" onchange="onLocChange(this)">${locOptions(data.degmada)}</select>
+        ${isOutsideLoc(data) ? `<div class="loc-note">${LOC_TXT.note()}</div>` : ''}</div>
     </div>
     <div class="fw"><label>Horay ma u timid isbitaalka?</label>
     <div class="seg"><button type="button" class="${rv==='yes'?'on':''}" data-val="yes" onclick="setReturning(${idx},'yes',this)">✅ Haa</button><button type="button" class="${rv==='no'?'on':''}" data-val="no" onclick="setReturning(${idx},'no',this)">➕ Maya, waa markii u horreysay</button></div></div>
@@ -1814,9 +1813,7 @@ function pickPerson(idx, i, btn){
   block.querySelector('.p-name').value = p.name || '';
   const ag = block.querySelector('.p-age'); if(ag) setAgeInput(ag, p.age || '');
   if(p.gender) block.querySelector('.p-gender').value = p.gender;
-  if(p.degmada){ const cell = block.querySelector('.loc-cell'), out = isOutsideLoc(p);
-    if(cell && (cell.dataset.loc === 'out') !== out) toggleLoc(cell.querySelector('.loc-toggle'));
-    block.querySelector('.p-degmada').value = p.degmada; }
+  if(p.degmada){ const sel = block.querySelector('.p-degmada'); sel.value = p.degmada; onLocChange(sel); }
   setSegReturning(block, idx, 'yes');
   if(typeof resetIdleNudge === 'function') resetIdleNudge();
 }
@@ -1830,29 +1827,21 @@ function pickNewPerson(idx, btn){
   setTimeout(()=>{ const n = block.querySelector('.p-name'); n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus(); }, 150);
 }
 /* ---------- Muqdisho (default) ama magaalo kale ---------- */
-function isOutsideLoc(p){ if(!p) return false; if(p.outside === true) return true; const c = getSettings().cities || DEFAULT_CITIES; return !!p.degmada && c.includes(p.degmada) && !(getSettings().districts||[]).includes(p.degmada); }
-function locOptions(outside, sel){
-  const s = getSettings(), list = outside ? (s.cities || DEFAULT_CITIES) : s.districts;
-  return `<option value="">-- Dooro --</option>` + list.map(d=>`<option value="${escAttr(d)}" ${sel===d?'selected':''}>${escapeHtml(d)}</option>`).join('');
+function isOutsideLoc(p){ if(!p) return false; const c = getSettings().cities || DEFAULT_CITIES; return !!p.degmada && c.includes(p.degmada) && !(getSettings().districts||[]).includes(p.degmada); }
+function locOptions(sel){
+  const st = getSettings(), cities = (st.cities || DEFAULT_CITIES).filter(c=>!(st.districts||[]).includes(c));
+  return `<option value="">-- Dooro --</option>`
+    + `<optgroup label="Muqdisho">` + st.districts.map(d=>`<option value="${escAttr(d)}" ${sel===d?'selected':''}>${escapeHtml(d)}</option>`).join('') + `</optgroup>`
+    + `<optgroup label="Gobollada · Online VIP $${fmtFee(outsideFee())}">` + cities.map(d=>`<option value="${escAttr(d)}" ${sel===d?'selected':''}>${escapeHtml(d)}</option>`).join('') + `</optgroup>`;
 }
 function outsideFee(){ return Number(getSettings().outsideFee) || 20; }
-const LOC_TXT = {
-  mogLbl: 'Degmada (Muqdisho)',
-  outLbl: 'Magaalada aad ka timid',
-  outBtn: 'Gobollada ka timid (Muqdisho kuma noolid)? Riix halkan →',
-  backBtn: '← Waxaan ku noolahay Muqdisho',
-  note: ()=>`🚗 <b>Online VIP</b> — dadka gobollada ka yimaada · <b>$${fmtFee(outsideFee())}</b>`
-};
-function toggleLoc(btn){
-  const cell = btn.closest('.loc-cell'), out = cell.dataset.loc !== 'out';
+const LOC_TXT = { note: ()=>`🚗 Online VIP (gobollada) · <b>$${fmtFee(outsideFee())}</b>` };
+function onLocChange(sel){
+  const cell = sel.closest('.loc-cell'), out = isOutsideLoc({ degmada: sel.value });
   cell.dataset.loc = out ? 'out' : 'mog';
-  cell.querySelector('.loc-lbl').textContent = out ? LOC_TXT.outLbl : LOC_TXT.mogLbl;
-  const sel = cell.querySelector('.p-degmada'); sel.innerHTML = locOptions(out, ''); sel.classList.remove('f-err');
-  btn.textContent = out ? LOC_TXT.backBtn : LOC_TXT.outBtn;
   let note = cell.querySelector('.loc-note');
-  if(out){ if(!note){ note = document.createElement('div'); note.className = 'loc-note'; btn.before(note); } note.innerHTML = LOC_TXT.note(); }
+  if(out){ if(!note){ note = document.createElement('div'); note.className = 'loc-note'; cell.appendChild(note); } note.innerHTML = LOC_TXT.note(); }
   else if(note) note.remove();
-  if(out) setTimeout(()=>sel.focus(), 50);
 }
 function collectPatientsFromDOM(normalize=true){
   const list = [];
@@ -1861,7 +1850,7 @@ function collectPatientsFromDOM(normalize=true){
     const name = normalize ? normalizePatientName(nameEl.value) : nameEl.value;
     if(normalize) nameEl.value = name;
     list.push({ name, phone:b.querySelector('.p-phone').value.trim(), age:readAge(b.querySelector('.p-age')), gender:b.querySelector('.p-gender').value,
-      degmada:b.querySelector('.p-degmada').value.trim(), outside: (b.querySelector('.loc-cell')||{}).dataset?.loc === 'out', returning:(state.patients[i]&&state.patients[i].returning)||'' });
+      degmada:b.querySelector('.p-degmada').value.trim(), outside: isOutsideLoc({ degmada: b.querySelector('.p-degmada').value.trim() }), returning:(state.patients[i]&&state.patients[i].returning)||'' });
   });
   return list;
 }
@@ -1872,7 +1861,7 @@ function validateStep2(){
     if(!p.name) return showFieldError(b.querySelector('.p-name'), '✍️ Fadlan qor magaca bukaanka.');
     if(!p.phone) return showFieldError(b.querySelector('.p-phone'), '📞 Fadlan qor lambarka telefoonka.');
     if(String(p.phone).replace(/\D/g,'').length < 7) return showFieldError(b.querySelector('.p-phone'), '📞 Lambarka telefoonka waa gaaban yahay — hubi.');
-    if(!p.degmada) return showFieldError(b.querySelector('.p-degmada'), p.outside ? '📍 Fadlan dooro magaalada.' : '📍 Fadlan dooro degmada.');
+    if(!p.degmada) return showFieldError(b.querySelector('.p-degmada'), '📍 Fadlan dooro degmada.');
   }
   state.patients = list;
   const slot = computeAssignedSlotLocal(state.doctorKey);
