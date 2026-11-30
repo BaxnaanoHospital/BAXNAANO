@@ -501,6 +501,10 @@
   .loc-toggle{display:block;margin-top:8px;background:none;border:none;padding:4px 0;color:var(--brand);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-align:left}
   .loc-cell[data-loc="out"] .p-degmada{border-color:#f59e0b}
   .loc-note{margin-top:4px;font-size:14px;color:#b45309;font-weight:600}
+
+  .loc-toggle{color:var(--muted)!important;font-weight:500!important;font-size:13.5px!important}
+  .loc-cell[data-loc="out"] .loc-toggle{color:var(--brand)!important;font-weight:600!important}
+  .loc-note{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff7e6;border:1px solid #f5c26b;color:#92400e;font-size:14px;font-weight:500}
 </style>
 </head>
 <body>
@@ -1654,8 +1658,9 @@ function patientTemplate(idx, data={}){
     </div>
     <div class="row2">
       <div class="fw"><label>Jinsiga</label><select class="p-gender"><option value="Lab" ${data.gender==='Lab'?'selected':''}>Lab (Male)</option><option value="Dumar" ${data.gender==='Dumar'?'selected':''}>Dumar (Female)</option></select></div>
-      <div class="fw loc-cell" data-loc="${isOutsideLoc(data) ? 'out' : 'mog'}"><label class="loc-lbl">${isOutsideLoc(data) ? 'Magaalada' : 'Degmada'}</label><select class="p-degmada">${locOptions(isOutsideLoc(data), data.degmada)}</select>
-        <button type="button" class="loc-toggle" onclick="toggleLoc(this)">${isOutsideLoc(data) ? '🏙️ Waxaan ku sugnahay Muqdisho' : '🚗 Muqdisho ka baxsan?'}</button></div>
+      <div class="fw loc-cell" data-loc="${isOutsideLoc(data) ? 'out' : 'mog'}"><label class="loc-lbl">${isOutsideLoc(data) ? LOC_TXT.outLbl : LOC_TXT.mogLbl}</label><select class="p-degmada">${locOptions(isOutsideLoc(data), data.degmada)}</select>
+        ${isOutsideLoc(data) ? `<div class="loc-note">${LOC_TXT.note()}</div>` : ''}
+        <button type="button" class="loc-toggle" onclick="toggleLoc(this)">${isOutsideLoc(data) ? LOC_TXT.backBtn : LOC_TXT.outBtn}</button></div>
     </div>
     <div class="fw"><label>Horay ma u timid isbitaalka?</label>
     <div class="seg"><button type="button" class="${rv==='yes'?'on':''}" data-val="yes" onclick="setReturning(${idx},'yes',this)">✅ Haa</button><button type="button" class="${rv==='no'?'on':''}" data-val="no" onclick="setReturning(${idx},'no',this)">➕ Maya, waa markii u horreysay</button></div></div>
@@ -1831,14 +1836,21 @@ function locOptions(outside, sel){
   return `<option value="">-- Dooro --</option>` + list.map(d=>`<option value="${escAttr(d)}" ${sel===d?'selected':''}>${escapeHtml(d)}</option>`).join('');
 }
 function outsideFee(){ return Number(getSettings().outsideFee) || 20; }
+const LOC_TXT = {
+  mogLbl: 'Degmada (Muqdisho)',
+  outLbl: 'Magaalada aad ka timid',
+  outBtn: 'Gobollada ka timid (Muqdisho kuma noolid)? Riix halkan →',
+  backBtn: '← Waxaan ku noolahay Muqdisho',
+  note: ()=>`🚗 <b>Online VIP</b> — dadka gobollada ka yimaada · <b>$${fmtFee(outsideFee())}</b>`
+};
 function toggleLoc(btn){
   const cell = btn.closest('.loc-cell'), out = cell.dataset.loc !== 'out';
   cell.dataset.loc = out ? 'out' : 'mog';
-  cell.querySelector('.loc-lbl').textContent = out ? 'Magaalada' : 'Degmada';
+  cell.querySelector('.loc-lbl').textContent = out ? LOC_TXT.outLbl : LOC_TXT.mogLbl;
   const sel = cell.querySelector('.p-degmada'); sel.innerHTML = locOptions(out, ''); sel.classList.remove('f-err');
-  btn.textContent = out ? '🏙️ Waxaan ku sugnahay Muqdisho' : '🚗 Muqdisho ka baxsan?';
+  btn.textContent = out ? LOC_TXT.backBtn : LOC_TXT.outBtn;
   let note = cell.querySelector('.loc-note');
-  if(out){ if(!note){ note = document.createElement('div'); note.className = 'loc-note'; cell.appendChild(note); } note.innerHTML = `Lacagta ballanka: <b>$${fmtFee(outsideFee())}</b>`; }
+  if(out){ if(!note){ note = document.createElement('div'); note.className = 'loc-note'; btn.before(note); } note.innerHTML = LOC_TXT.note(); }
   else if(note) note.remove();
   if(out) setTimeout(()=>sel.focus(), 50);
 }
@@ -1886,7 +1898,7 @@ function renderSummary(){
     <div class="sum-row"><span class="l">Takhasuska</span><span class="v">${escapeHtml(doc.dept)}</span></div>
     <div class="sum-row"><span class="l">Bukaannada</span><span class="v">${escapeHtml(state.patients.map(p=>p.name).join(', '))}</span></div>
     <div class="sum-row"><span class="l">Ballanka</span><span class="v">${dayLbl} · ${fmtDate(state.date)}, ${fmtTime(state.time)}</span></div>
-    ${state.patients.some(p=>p.outside) ? `<div class="sum-row"><span class="l">🚗 Magaalo kale</span><span class="v">${escapeHtml(state.patients.filter(p=>p.outside).map(p=>p.degmada).join(', '))} · $${fmtFee(outsideFee())}/qof</span></div>` : ''}
+    ${state.patients.some(p=>p.outside) ? `<div class="sum-row"><span class="l">🚗 Online VIP (gobollada)</span><span class="v">${escapeHtml(state.patients.filter(p=>p.outside).map(p=>p.degmada).join(', '))} · $${fmtFee(outsideFee())}/qof</span></div>` : ''}
     ${state.familyCardVerified && doc.familyCard ? `<div class="sum-row"><span class="l">🪪 Family Card</span><span class="v" style="color:var(--ok)">Xaqiijimay ✓</span></div>` : ''}
     <div class="sum-total"><span class="l">Wadarta lacagta</span><span class="v">$${fmtFee(fee)}</span></div>`;
 }
