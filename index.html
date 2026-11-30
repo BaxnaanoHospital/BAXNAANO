@@ -496,6 +496,11 @@
   .conf-face{animation:pop .5s var(--ease) both!important}
   .sync-dot[data-s="connected"] i,.pulse-dot{animation:none!important}
   .pay-row.nudge .btn-success,#wstep-2 .btn-primary.nudge-next{animation:payPulse 1.4s ease-in-out infinite!important}
+
+  /* Muqdisho / magaalo kale */
+  .loc-toggle{display:block;margin-top:8px;background:none;border:none;padding:4px 0;color:var(--brand);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-align:left}
+  .loc-cell[data-loc="out"] .p-degmada{border-color:#f59e0b}
+  .loc-note{margin-top:4px;font-size:14px;color:#b45309;font-weight:600}
 </style>
 </head>
 <body>
@@ -682,6 +687,7 @@ const SPECIALTY_SUGGESTIONS = [
 const DOCTOR_ICONS = ["🩺","🧒","🧠","🗣️","🤰","🦴","❤️","👁️","🦷","👂","🫁","🩻","💊","🧪","🦵"];
 const AVATAR_TINTS = ["#0b8f7a","#0a6c8c","#5b67b2","#b45309","#0e7490","#7c3aed"];
 const WEEKDAYS = ['Axad','Isniin','Talaado','Arbaco','Khamiis','Jimce','Sabti'];
+const DEFAULT_CITIES = ["Afgooye","Baydhabo","Beledweyne","Jowhar","Marka","Kismaayo","Gaalkacyo","Garoowe","Boosaaso","Hargeysa","Burco","Dhuusamareeb","Cadaado","Balcad","Wanlaweyn","Qoryooley","Baraawe","Xudur","Waajid","Luuq","Doolow","Garbahaarey","Baardheere","Jilib","Afmadow","Bulo Burte","Ceel Buur","Hobyo","Qardho","Laascaanood","Ceerigaabo","Berbera","Meel kale"];
 const DEFAULT_DISTRICTS = ["Hodan","Howlwadaag","Wadajir","Warta Nabadda","Waaberi","Shangaani","Xamar Weyne","Xamar Jajab","Boondheere","Cabdicasiis","Shibis","Kaaraan","Yaaqshiid","Heliwaa","Dayniile","Dharkenley","Kaxda","Karaan","Gubadley","Garasbaaley"];
 const OFFICIAL_CARD_QR_VALUES = ["https://linko.page/t38iu9ec39o3"];
 
@@ -798,7 +804,7 @@ const DEFAULT_SETTINGS = {
   openTime:'08:00', closeTime:'19:00', slotMinutes:15,
   lockEnabled:true, lockStart:'18:30', lockEnd:'22:00',
   nightStart:'22:00', nightEnd:'04:30', nightWorkStart:'06:30',
-  familyRate:7, districts:DEFAULT_DISTRICTS.slice(),
+  familyRate:7, districts:DEFAULT_DISTRICTS.slice(), cities:DEFAULT_CITIES.slice(), outsideFee:20,
   confirmNote:'', theme:'teal', voicePublic:false, voiceNewBookings:true,
   doctorSchedule:{}
 };
@@ -1383,7 +1389,7 @@ async function printReceipt(id){
           ${pts.length > 1 ? row('Lambarka safka', p.odooQueue != null ? '<span style="font-size:18px">'+H(String(p.odooQueue))+'</span>' : 'Reception') : ''}
           ${row('Mobile', H(p.phone||'-'), true)}
           ${row("Da'da · Jinsi", `${H(ageTxt(p.age))} · ${H(p.gender||'-')}`)}
-          ${row('Degmada', H(p.degmada||'-'))}
+          ${row(isOutsideLoc(p) ? 'Magaalada' : 'Degmada', H(p.degmada||'-'))}
           ${row('Visit', H(visit(p.returning)))}
         </table>
       </div>`).join('');
@@ -1648,7 +1654,8 @@ function patientTemplate(idx, data={}){
     </div>
     <div class="row2">
       <div class="fw"><label>Jinsiga</label><select class="p-gender"><option value="Lab" ${data.gender==='Lab'?'selected':''}>Lab (Male)</option><option value="Dumar" ${data.gender==='Dumar'?'selected':''}>Dumar (Female)</option></select></div>
-      <div class="fw"><label>Degmada</label><select class="p-degmada"><option value="">-- Dooro --</option>${s.districts.map(d=>`<option value="${escAttr(d)}" ${data.degmada===d?'selected':''}>${escapeHtml(d)}</option>`).join('')}</select></div>
+      <div class="fw loc-cell" data-loc="${isOutsideLoc(data) ? 'out' : 'mog'}"><label class="loc-lbl">${isOutsideLoc(data) ? 'Magaalada' : 'Degmada'}</label><select class="p-degmada">${locOptions(isOutsideLoc(data), data.degmada)}</select>
+        <button type="button" class="loc-toggle" onclick="toggleLoc(this)">${isOutsideLoc(data) ? '🏙️ Waxaan ku sugnahay Muqdisho' : '🚗 Muqdisho ka baxsan?'}</button></div>
     </div>
     <div class="fw"><label>Horay ma u timid isbitaalka?</label>
     <div class="seg"><button type="button" class="${rv==='yes'?'on':''}" data-val="yes" onclick="setReturning(${idx},'yes',this)">✅ Haa</button><button type="button" class="${rv==='no'?'on':''}" data-val="no" onclick="setReturning(${idx},'no',this)">➕ Maya, waa markii u horreysay</button></div></div>
@@ -1802,7 +1809,9 @@ function pickPerson(idx, i, btn){
   block.querySelector('.p-name').value = p.name || '';
   const ag = block.querySelector('.p-age'); if(ag) setAgeInput(ag, p.age || '');
   if(p.gender) block.querySelector('.p-gender').value = p.gender;
-  if(p.degmada) block.querySelector('.p-degmada').value = p.degmada;
+  if(p.degmada){ const cell = block.querySelector('.loc-cell'), out = isOutsideLoc(p);
+    if(cell && (cell.dataset.loc === 'out') !== out) toggleLoc(cell.querySelector('.loc-toggle'));
+    block.querySelector('.p-degmada').value = p.degmada; }
   setSegReturning(block, idx, 'yes');
   if(typeof resetIdleNudge === 'function') resetIdleNudge();
 }
@@ -1815,6 +1824,24 @@ function pickNewPerson(idx, btn){
   setSegReturning(block, idx, 'no');
   setTimeout(()=>{ const n = block.querySelector('.p-name'); n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus(); }, 150);
 }
+/* ---------- Muqdisho (default) ama magaalo kale ---------- */
+function isOutsideLoc(p){ if(!p) return false; if(p.outside === true) return true; const c = getSettings().cities || DEFAULT_CITIES; return !!p.degmada && c.includes(p.degmada) && !(getSettings().districts||[]).includes(p.degmada); }
+function locOptions(outside, sel){
+  const s = getSettings(), list = outside ? (s.cities || DEFAULT_CITIES) : s.districts;
+  return `<option value="">-- Dooro --</option>` + list.map(d=>`<option value="${escAttr(d)}" ${sel===d?'selected':''}>${escapeHtml(d)}</option>`).join('');
+}
+function outsideFee(){ return Number(getSettings().outsideFee) || 20; }
+function toggleLoc(btn){
+  const cell = btn.closest('.loc-cell'), out = cell.dataset.loc !== 'out';
+  cell.dataset.loc = out ? 'out' : 'mog';
+  cell.querySelector('.loc-lbl').textContent = out ? 'Magaalada' : 'Degmada';
+  const sel = cell.querySelector('.p-degmada'); sel.innerHTML = locOptions(out, ''); sel.classList.remove('f-err');
+  btn.textContent = out ? '🏙️ Waxaan ku sugnahay Muqdisho' : '🚗 Muqdisho ka baxsan?';
+  let note = cell.querySelector('.loc-note');
+  if(out){ if(!note){ note = document.createElement('div'); note.className = 'loc-note'; cell.appendChild(note); } note.innerHTML = `Lacagta ballanka: <b>$${fmtFee(outsideFee())}</b>`; }
+  else if(note) note.remove();
+  if(out) setTimeout(()=>sel.focus(), 50);
+}
 function collectPatientsFromDOM(normalize=true){
   const list = [];
   document.querySelectorAll('.patient-block').forEach((b,i)=>{
@@ -1822,7 +1849,7 @@ function collectPatientsFromDOM(normalize=true){
     const name = normalize ? normalizePatientName(nameEl.value) : nameEl.value;
     if(normalize) nameEl.value = name;
     list.push({ name, phone:b.querySelector('.p-phone').value.trim(), age:readAge(b.querySelector('.p-age')), gender:b.querySelector('.p-gender').value,
-      degmada:b.querySelector('.p-degmada').value.trim(), returning:(state.patients[i]&&state.patients[i].returning)||'' });
+      degmada:b.querySelector('.p-degmada').value.trim(), outside: (b.querySelector('.loc-cell')||{}).dataset?.loc === 'out', returning:(state.patients[i]&&state.patients[i].returning)||'' });
   });
   return list;
 }
@@ -1833,7 +1860,7 @@ function validateStep2(){
     if(!p.name) return showFieldError(b.querySelector('.p-name'), '✍️ Fadlan qor magaca bukaanka.');
     if(!p.phone) return showFieldError(b.querySelector('.p-phone'), '📞 Fadlan qor lambarka telefoonka.');
     if(String(p.phone).replace(/\D/g,'').length < 7) return showFieldError(b.querySelector('.p-phone'), '📞 Lambarka telefoonka waa gaaban yahay — hubi.');
-    if(!p.degmada) return showFieldError(b.querySelector('.p-degmada'), '📍 Fadlan dooro degmada.');
+    if(!p.degmada) return showFieldError(b.querySelector('.p-degmada'), p.outside ? '📍 Fadlan dooro magaalada.' : '📍 Fadlan dooro degmada.');
   }
   state.patients = list;
   const slot = computeAssignedSlotLocal(state.doctorKey);
@@ -1847,8 +1874,8 @@ function calcFee(){
   const fee = Number(doc.fee)||0, rate = Number(getSettings().familyRate)||7;
   const familyDiscount = state.familyCardVerified && !!doc.familyCard;
   const twoMember = !!doc.familyMembers && state.patients.length === 2;
-  if(familyDiscount || twoMember) return Math.min(rate, fee) * state.patients.length;
-  return fee * state.patients.length;
+  const per = (familyDiscount || twoMember) ? Math.min(rate, fee) : fee;
+  return state.patients.reduce((t,p)=>t + (p && p.outside ? outsideFee() : per), 0);
 }
 function renderSummary(){
   const doc = DOCTORS[state.doctorKey]; if(!doc){ goStep(1); return; }
@@ -1859,6 +1886,7 @@ function renderSummary(){
     <div class="sum-row"><span class="l">Takhasuska</span><span class="v">${escapeHtml(doc.dept)}</span></div>
     <div class="sum-row"><span class="l">Bukaannada</span><span class="v">${escapeHtml(state.patients.map(p=>p.name).join(', '))}</span></div>
     <div class="sum-row"><span class="l">Ballanka</span><span class="v">${dayLbl} · ${fmtDate(state.date)}, ${fmtTime(state.time)}</span></div>
+    ${state.patients.some(p=>p.outside) ? `<div class="sum-row"><span class="l">🚗 Magaalo kale</span><span class="v">${escapeHtml(state.patients.filter(p=>p.outside).map(p=>p.degmada).join(', '))} · $${fmtFee(outsideFee())}/qof</span></div>` : ''}
     ${state.familyCardVerified && doc.familyCard ? `<div class="sum-row"><span class="l">🪪 Family Card</span><span class="v" style="color:var(--ok)">Xaqiijimay ✓</span></div>` : ''}
     <div class="sum-total"><span class="l">Wadarta lacagta</span><span class="v">$${fmtFee(fee)}</span></div>`;
 }
