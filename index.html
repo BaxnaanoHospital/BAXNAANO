@@ -161,7 +161,7 @@
   .announce .a-x{background:none;border:none;color:#93651a;font-size:15px;padding:2px 4px;opacity:.75}
 
   #printArea{display:none}
-  @media print{@page{size:A4;margin:0}html,body{background:#fff!important}body>*:not(#printArea){display:none!important}#printArea{display:block!important;position:static;width:100%;padding:10mm 11mm;box-sizing:border-box;zoom:0.93}#printArea *{visibility:visible}}
+  @media print{@page{size:A5 portrait;margin:0}html,body{background:#fff!important;margin:0!important}body>*:not(#printArea){display:none!important}#printArea{display:block!important;position:static;width:148mm;padding:6mm 7mm;box-sizing:border-box;zoom:var(--tz,1);overflow:hidden}#printArea *{visibility:visible}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
   body{background:
@@ -613,7 +613,7 @@
       <div class="note" id="confNote" hidden style="background:var(--brand-soft);color:var(--brand-ink)"></div>
     </div>
     <div class="btn-row">
-      <button class="btn btn-outline" onclick="printReceipt(currentApptId)">🖨️ Daabac</button>
+      <button class="btn btn-outline" onclick="printReceipt(currentApptId, true)">🖨️ Daabac</button>
       <button class="btn btn-primary" onclick="resetBooking()">➕ Ballan cusub</button>
     </div>
   </div>
@@ -1368,7 +1368,11 @@ window.addEventListener('focus', retrySyncIfNeeded);
 /* ==================== PRINT ==================== */
 const BAX_QR_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANgAAADYAQAAAAChWxBAAAAA80lEQVR42t2YOw7DMAxDyaD3v/LroI+doQcok8AO5ImQRFI2+vk8+v8zce28Iwn4Po3HteHFaYXgkwuRT6lWJAHfOTOW6gvqv9eZ4c5iSn2yRSkVQBL587xB/HnK0Yc/s/QPOmdI8yvIyJ+gMA48iQml9B+t6UMsgzJEH3A3nmGyh5yif5Ws8TCybJfOx9TnttzWJzn919SywsfGY/Bx6OWimhj+vNUBFJW/278guRxMRTP8tY//nMmWqPlh53djenqwRIz/nJV1MDnzw/MSQtMXMGTO7yrrgkxIfV7zO1Y1oPsWJgSfVynwSqLlMP3LvL/+Ap7csDGyylSyAAAAAElFTkSuQmCC';
 function fmtIntlPhone(n){ const d = String(n||'').replace(/\D/g,''); if(d.length === 12 && d.startsWith('252')) return `+252 ${d.slice(3,5)} ${d.slice(5,8)} ${d.slice(8)}`; return d ? '+'+d : ''; }
-async function printReceipt(id){
+async function printReceipt(id, fromClick){
+  // iPhone: Safari wuxuu daabacaadda ku qoraa URL-ka (https://baxnaano.com/index.html) — sidaas darteed
+  // iPhone-ka waxaan u samaynaa PDF A5 ah oo nadiif ah (URL la'aan). Daaqadda hadda ayaa la furaa (iOS popup).
+  let pdfWin = null;
+  if(fromClick && isIOS()){ try{ pdfWin = window.open('', '_blank'); if(pdfWin) pdfWin.document.write('<p style="font:18px -apple-system,sans-serif;text-align:center;margin-top:40vh">⏳ Kaarka waa la diyaarinayaa…</p>'); }catch(e){ pdfWin = null; } }
   try{ await Promise.race([ fetchOdooQueue(id), new Promise(r=>setTimeout(r, 4500)) ]); }catch(e){}
   const a = load(APPTS_KEY, []).find(x=>x.id===id); if(!a) return;
   const s = getSettings();
@@ -1449,11 +1453,11 @@ async function printReceipt(id){
 
     <div style="margin-top:9px;border:2px solid #000;padding:9px 12px">
       <div style="font-size:11px;font-weight:700;letter-spacing:.16em;margin-bottom:5px">TALOOYIN · FADLAN XUSUUSO</div>
-      <ol style="margin:0;padding-left:18px;font-size:12.5px;line-height:1.5">
-        <li>Imow <b>15 daqiiqo</b> ka hor waqtiga ballankaaga.</li>
-        <li>Saacadaha shaqada: <b>${H(fmtTime(s.openTime))} – ${H(fmtTime(s.closeTime))}</b>.</li>
-        ${wa ? `<li>Su'aal ama ballan beddel: <b>WhatsApp ${H(wa)}</b>${ph ? ` · Tel <b>${H(ph)}</b>` : ''}</li>` : ''}
-      </ol>
+      <div style="font-size:12.5px;line-height:1.55">
+        <div>1. Imow <b>15 daqiiqo</b> ka hor waqtiga ballankaaga.</div>
+        <div>2. Saacadaha shaqada: <b>${H(fmtTime(s.openTime))} – ${H(fmtTime(s.closeTime))}</b>.</div>
+        ${wa ? `<div>3. Su'aal ama ballan beddel: <b>WhatsApp ${H(wa)}</b>${ph ? ` · Tel <b>${H(ph)}</b>` : ''}</div>` : ''}
+      </div>
     </div>
 
     <div style="margin-top:9px;border:2px dashed #000;padding:8px;text-align:center;font-size:13.5px;font-weight:800;line-height:1.5">WAAD KU MAHADSANTAHAY DOORASHADA AAD NA DOORATEEN<br><span style="font-weight:600;font-size:12px">${H(s.tagline||'Treatment and beyond')}</span></div>
@@ -1468,7 +1472,40 @@ async function printReceipt(id){
     </div>
     <div style="border-top:2px solid #000;margin-top:10px;padding-top:6px;text-align:center;font-size:11.5px">Fadlan ku hay kaarkan · Keep this ticket</div>
   </div>`;
+  if(isIOS()){ try{ await printTicketPDF(pdfWin); return; }catch(e){ console.warn('PDF ma suurtoobin — daabacaad caadi ah', e); if(pdfWin) try{ pdfWin.close(); }catch(_){} } }
+  fitTicketA5();
   window.print();
+}
+/* Hal bog A5: cabbir kaarka oo yaree haddii uu ka dheer yahay bogga */
+function fitTicketA5(){
+  const el = $('printArea'); const prev = el.getAttribute('style') || '';
+  el.setAttribute('style', 'display:block;position:absolute;left:-9999px;top:0;width:148mm;padding:6mm 7mm;box-sizing:border-box;background:#fff');
+  const pxPerMm = el.getBoundingClientRect().width / 148;
+  const h = el.scrollHeight, avail = 209 * pxPerMm;
+  el.setAttribute('style', prev);
+  const z = Math.min(1, avail / Math.max(h, 1));
+  el.style.setProperty('--tz', String(Math.floor(z * 1000) / 1000));
+}
+function loadScriptOnce(src){ return new Promise((res, rej)=>{ if(document.querySelector(`script[src="${src}"]`)) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
+async function printTicketPDF(win){
+  if(!window.html2canvas) await loadScriptOnce('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+  if(!window.jspdf) await loadScriptOnce('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+  const src = $('printArea');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:560px;background:#fff;padding:0';
+  box.innerHTML = src.innerHTML; document.body.appendChild(box);
+  await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r=>{ im.onload = im.onerror = r; })));
+  const canvas = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff', useCORS: true, logging: false });
+  box.remove();
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a5' });
+  const PW = 148, PH = 210, M = 6;
+  let w = PW - 2*M, h = canvas.height * w / canvas.width;
+  if(h > PH - 2*M){ h = PH - 2*M; w = canvas.width * h / canvas.height; }
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (PW - w) / 2, M, w, h);
+  const url = pdf.output('bloburl');
+  if(win && !win.closed) win.location.href = url;
+  else { const a = document.createElement('a'); a.href = url; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove(); }
 }
 
 /* ==================== PWA ==================== */
